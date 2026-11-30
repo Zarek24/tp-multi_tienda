@@ -3,7 +3,7 @@
 #include <fstream>
 
 using namespace std;
-//estructuras
+
 struct Fecha {
     int dia;
     int mes;
@@ -33,7 +33,7 @@ struct Empleado {
     double sueldo;
     string tiendaCodigo;
 };
-//funciones prototipadas
+
 void menuTiendas(Tienda*& tiendas, int& numTiendas, double**& matrizVentas, int numDias);
 void menuVentas(Tienda* tiendas, int numTiendas, double**& matrizVentas, int& numDias, Fecha*& fechas);
 void menuReportes(Tienda* tiendas, int numTiendas, double** matrizVentas, int numDias, Fecha* fechas);
@@ -176,7 +176,7 @@ int main() {
 
     delete[] fechas;
 
-    // Liberar memoria
+    
     delete[] tiendas;
     delete[] productos;
     delete[] empleados;
@@ -188,7 +188,7 @@ int main() {
     return 0;
 }
 
-//desarrollo de funciones prototipadas
+
 void menuTiendas(Tienda*& tiendas, int& numTiendas, double**& matrizVentas, int numDias) {
     int opcion;
     do {
@@ -557,7 +557,7 @@ void mostrarMatrizVentas(double** matriz, Tienda* tiendas, int numTiendas, int n
     }
 }
 
-// --- GESTIÓN DE PRODUCTOS ---
+
 bool existeProducto(Producto* productos, int tam, string codigo) {
     for (int i = 0; i < tam; i++) if (productos[i].codigo == codigo) return true;
     return false;
@@ -756,8 +756,8 @@ void reportesSistema(double** matriz, Tienda* tiendas, int numTiendas, int numDi
 
 
 void guardarDatos(Tienda* tiendas, int numTiendas, double** matriz, int numDias, Producto* productos, int numProductos, Empleado* empleados, int numEmpleados, Fecha* fechas) {
-    // Guardar reemplaza la sesion completa, incluso los registros vacios.
-    // Comprobar primero si ya existen archivos para no borrarlos sin aviso.
+    
+    
     bool hayArchivosGuardados = false;
     {
         ifstream consultaTiendas("tiendas.txt");
@@ -794,7 +794,7 @@ void guardarDatos(Tienda* tiendas, int numTiendas, double** matriz, int numDias,
         cout << "[Error] No se pudieron preparar los archivos para guardar.\n";
         return;
     }
-    // Mostrar los montos igual que en consola: dos decimales.
+    
     fv.setf(ios::fixed);
     fv.precision(2);
     fp.setf(ios::fixed);
@@ -1244,8 +1244,8 @@ void pausarYLimpiar() {
     cout << "\nPresione Enter para volver al menu...";
     getline(cin, pausa);
     if (cin.eof() == false) {
-        // Secuencias de terminal: borrar pantalla y colocar el cursor al inicio.
-        // Funcionan en terminales ANSI, como Linux y Windows Terminal.
+        
+        
         cout << "\033[2J\033[H";
     }
 }
@@ -1309,7 +1309,7 @@ bool exportarVentas(Tienda* tiendas, int numTiendas, double** matriz, int numDia
 
 
 void escribirCampoCSV(ofstream& archivo, string texto) {
-    // Proteger las comillas para que Excel conserve cada texto en una columna.
+    
     archivo << '\"';
     int cantidad = texto.length();
     for (int i = 0; i < cantidad; i++) {
