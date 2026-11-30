@@ -546,13 +546,37 @@ void registrarVentas(double**& matriz, Tienda* tiendas, int numTiendas, int& num
 
 void mostrarMatrizVentas(double** matriz, Tienda* tiendas, int numTiendas, int numDias, Fecha* fechas) {
     if (numDias == 0 || matriz == nullptr) { cout << "No hay ventas registradas.\n"; return; }
+    int anchoTienda = 20;
+    for (int i = 0; i < numTiendas; i++) {
+        string etiqueta = tiendas[i].codigo + " - " + tiendas[i].nombre;
+        int largo = etiqueta.length();
+        if (largo + 2 > anchoTienda) anchoTienda = largo + 2;
+    }
     cout << "\n--- VENTAS POR TIENDA Y FECHA ---\n";
-    cout << "Las casillas sin venta se consideran cero.\nTienda\t";
-    for (int j = 0; j < numDias; j++) { mostrarFecha(fechas[j]); cout << "\t"; }
+    cout << "Las casillas sin venta se consideran cero.\n";
+    cout << "Tienda";
+    for (int espacio = 6; espacio < anchoTienda; espacio++) cout << " ";
+    for (int j = 0; j < numDias; j++) {
+        cout << " |    ";
+        if (fechas[j].dia < 10) cout << "0";
+        cout << fechas[j].dia << "/";
+        if (fechas[j].mes < 10) cout << "0";
+        cout << fechas[j].mes << "/" << fechas[j].anio << "   ";
+    }
+    cout << "\n";
+    for (int espacio = 0; espacio < anchoTienda; espacio++) cout << "-";
+    for (int j = 0; j < numDias; j++) cout << "-+-----------------";
     cout << "\n";
     for (int i = 0; i < numTiendas; i++) {
-        cout << tiendas[i].codigo << " - " << tiendas[i].nombre << "\t";
-        for (int j = 0; j < numDias; j++) cout << matriz[i][j] << "\t";
+        string etiqueta = tiendas[i].codigo + " - " + tiendas[i].nombre;
+        cout << etiqueta;
+        int largo = etiqueta.length();
+        for (int espacio = largo; espacio < anchoTienda; espacio++) cout << " ";
+        for (int j = 0; j < numDias; j++) {
+            cout << " | ";
+            cout.width(16);
+            cout << matriz[i][j];
+        }
         cout << "\n";
     }
 }
