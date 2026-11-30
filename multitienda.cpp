@@ -55,12 +55,14 @@ void mostrarEmpleados(Empleado* empleados, int tam);
 
 
 void calcularVentasPorTienda(double** matriz, Tienda* tiendas, int numTiendas, int numDias);
-void calcularPromedios(double** matriz, int numTiendas, int numDias);
+void calcularPromedios(double** matriz, Tienda* tiendas, int numTiendas, int numDias);
 void ventaMaximaMinima(double** matriz, Tienda* tiendas, int numTiendas, int numDias);
 void totalGeneralYParticipacion(double** matriz, Tienda* tiendas, int numTiendas, int numDias);
 
 
 void reportesSistema(double** matriz, Tienda* tiendas, int numTiendas, int numDias);
+void ventasPorDia(double** matriz, int numTiendas, int numDias);
+void mostrarPresentacion();
 
 void guardarDatos(Tienda* tiendas, int numTiendas, double** matriz, int numDias, Producto* productos, int numProductos, Empleado* empleados, int numEmpleados);
 void cargarDatos(Tienda*& tiendas, int& numTiendas, double**& matriz, int& numDias, Producto*& productos, int& numProductos, Empleado*& empleados, int& numEmpleados);
@@ -74,6 +76,7 @@ void menuEmpleados(Empleado*& empleados, int& numEmpleados, Tienda* tiendas, int
 int main() {
     cout.setf(ios::fixed);
     cout.precision(2);
+    mostrarPresentacion();
     Tienda* tiendas = nullptr;
     int numTiendas = 0;
 
@@ -227,8 +230,9 @@ void menuReportes(Tienda* tiendas, int numTiendas, double** matrizVentas, int nu
         cout << "1. Ventas por tienda y promedios\n";
         cout << "2. Venta maxima y minima\n";
         cout << "3. Total general y participacion\n";
-        cout << "4. Mayor y menor venta y ranking\n0. Volver\n";
-        if (leerEntero("Seleccione una opcion: ", opcion, 0, 4) == false) return;
+        cout << "4. Mayor y menor venta y ranking\n";
+        cout << "5. Ventas por dia y dia de mayores ingresos\n0. Volver\n";
+        if (leerEntero("Seleccione una opcion: ", opcion, 0, 5) == false) return;
         if (opcion != 0 && (matrizVentas == nullptr || numDias == 0)) {
             cout << "[Aviso] Primero debe registrar ventas.\n";
         }
@@ -236,7 +240,7 @@ void menuReportes(Tienda* tiendas, int numTiendas, double** matrizVentas, int nu
             switch (opcion) {
             case 1:
                 calcularVentasPorTienda(matrizVentas, tiendas, numTiendas, numDias);
-                calcularPromedios(matrizVentas, numTiendas, numDias);
+                calcularPromedios(matrizVentas, tiendas, numTiendas, numDias);
                 break;
             case 2:
                 ventaMaximaMinima(matrizVentas, tiendas, numTiendas, numDias);
@@ -246,6 +250,9 @@ void menuReportes(Tienda* tiendas, int numTiendas, double** matrizVentas, int nu
                 break;
             case 4:
                 reportesSistema(matrizVentas, tiendas, numTiendas, numDias);
+                break;
+            case 5:
+                ventasPorDia(matrizVentas, numTiendas, numDias);
                 break;
             }
         }
@@ -622,24 +629,45 @@ void calcularVentasPorTienda(double** matriz, Tienda* tiendas, int numTiendas, i
     }
 }
 
-void calcularPromedios(double** matriz, int numTiendas, int numDias) {
+void calcularPromedios(double** matriz, Tienda* tiendas, int numTiendas, int numDias) {
+    if (matriz == nullptr || numTiendas == 0 || numDias == 0) {
+        cout << "No hay ventas para calcular promedios.\n";
+        return;
+    }
     cout << "\n--- Promedios de ventas ---\n";
     double totalGlobal = 0;
-
-
     for (int i = 0; i < numTiendas; i++) {
+        double totalTienda = 0;
         for (int j = 0; j < numDias; j++) {
-            totalGlobal += matriz[i][j];
+            totalTienda += matriz[i][j];
         }
+        totalGlobal += totalTienda;
+        cout << "Tienda: " << tiendas[i].nombre << " (" << tiendas[i].codigo << ")";
+        cout << " | Promedio diario: S/ " << totalTienda / numDias << "\n";
     }
-
-    double promedioDiario = 0;
-    if (numDias > 0) {
-        promedioDiario = totalGlobal / numDias;
-    }
-
-    cout << "Promedio Diario General: S/ " << promedioDiario << "\n";
+    cout << "Promedio diario general: S/ " << totalGlobal / numDias << "\n";
     cout << "Total del periodo: S/ " << totalGlobal << "\n";
+    if (numDias < 28) {
+        cout << "Promedio mensual no calculado: el periodo no contiene un mes completo.\n";
+        return;
+    }
+    // Un mes completo tiene al menos 28 dias. Sin fechas, el usuario identifica los meses.
+    int maximoMeses = numDias / 28;
+    if (maximoMeses > 12) maximoMeses = 12;
+    int meses;
+    cout << "El calculo mensual requiere un periodo de meses completos.\n";
+    cout << "Si el periodo incluye meses incompletos, seleccione 0.\n";
+    if (leerEntero("Cantidad de meses completos que representa el periodo (0: No corresponde): ", meses, 0, maximoMeses) == false) return;
+    if (meses == 0) {
+        cout << "No se calculo el promedio mensual.\n";
+        return;
+    }
+    for (int i = 0; i < numTiendas; i++) {
+        double totalTienda = 0;
+        for (int j = 0; j < numDias; j++) totalTienda += matriz[i][j];
+        cout << "Tienda: " << tiendas[i].nombre << " | Promedio mensual: S/ " << totalTienda / meses << "\n";
+    }
+    cout << "Promedio mensual general (" << meses << " meses declarados): S/ " << totalGlobal / meses << "\n";
 }
 
 void ventaMaximaMinima(double** matriz, Tienda* tiendas, int numTiendas, int numDias) {
@@ -1056,4 +1084,45 @@ void cargarDatos(Tienda*& tiendas, int& numTiendas, double**& matriz, int& numDi
     numProductos = nuevosProductos;
     numEmpleados = nuevosEmpleados;
     cout << "[Exito:Datos cargados. Se reemplazo la sesion actual.\n";
+}
+
+void ventasPorDia(double** matriz, int numTiendas, int numDias) {
+    if (matriz == nullptr || numTiendas == 0 || numDias == 0) {
+        cout << "No hay ventas registradas.\n";
+        return;
+    }
+    cout << "\n--- VENTAS TOTALES POR DIA ---\n";
+    double mayorIngreso = 0;
+    for (int dia = 0; dia < numDias; dia++) {
+        double totalDia = 0;
+        for (int tienda = 0; tienda < numTiendas; tienda++) {
+            totalDia += matriz[tienda][dia];
+        }
+        cout << "Dia " << (dia + 1) << ": S/ " << totalDia << "\n";
+        if (dia == 0 || totalDia > mayorIngreso) mayorIngreso = totalDia;
+    }
+    // Mostrar todos los dias empatados, no solamente el primero.
+    cout << "Dia(s) con mayores ingresos: ";
+    for (int dia = 0; dia < numDias; dia++) {
+        double totalDia = 0;
+        for (int tienda = 0; tienda < numTiendas; tienda++) {
+            totalDia += matriz[tienda][dia];
+        }
+        if (totalDia == mayorIngreso) cout << (dia + 1) << " ";
+    }
+    cout << "| Total por dia: S/ " << mayorIngreso << "\n";
+}
+
+void mostrarPresentacion() {
+    cout << "\n============================================\n";
+    cout << "              [ SPEEDYBITE ]\n";
+    cout << "                 DELIVERY\n";
+    cout << "       CONTROL DE VENTAS MULTITIENDA\n";
+    cout << "============================================\n";
+    cout << "Lenguaje de Programacion - Grupo 4\n";
+    cout << "Gabriel Mateo Murillo Rosas\n";
+    cout << "Alex Cristopher Prado de la Vega\n";
+    cout << "Cesar Fabrizio Vilca Matta\n";
+    cout << "Nahim Jabel Ortiz Justiniano\n";
+    cout << "============================================\n";
 }
