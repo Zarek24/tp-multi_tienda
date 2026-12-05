@@ -64,10 +64,12 @@ void reportesSistema(double** matriz, Tienda* tiendas, int numTiendas, int numDi
 void guardarDatos(Tienda* tiendas, int numTiendas, double** matriz, int numDias, Producto* productos, int numProductos, Empleado* empleados, int numEmpleados, Fecha* fechas);
 bool terminarLinea(ifstream& archivo);
 int contarRegistros(ifstream& archivo, int maximo);
-bool cargarTienda(ifstream& archivo, Tienda& tienda);
-bool cargarProducto(ifstream& archivo, Producto& producto);
-bool cargarEmpleado(ifstream& archivo, Empleado& empleado);
+bool cargarTienda(ifstream& archivo, Tienda& tienda, char separadorCampos);
+bool cargarProducto(ifstream& archivo, Producto& producto, char separadorCampos);
+bool cargarEmpleado(ifstream& archivo, Empleado& empleado, char separadorCampos);
 void cargarDatos(Tienda*& tiendas, int& numTiendas, double**& matriz, int& numDias, Producto*& productos, int& numProductos, Empleado*& empleados, int& numEmpleados, Fecha*& fechas);
+void cargarDatosAnterior(Tienda*& tiendas, int& numTiendas, double**& matriz, int& numDias, Producto*& productos, int& numProductos, Empleado*& empleados, int& numEmpleados, Fecha*& fechas);
+bool cargarVenta(ifstream& archivo, string& codigo, Fecha& fecha, double& monto);
 void ventasPorDia(double** matriz, int numTiendas, int numDias, Fecha* fechas);
 void mostrarPresentacion();
 bool fechaValida(Fecha f);
@@ -76,6 +78,10 @@ void mostrarFecha(Fecha fecha);
 bool mismaFecha(Fecha a, Fecha b);
 void avanzarFecha(Fecha& fecha);
 int buscarFecha(Fecha fechas[], int cantidad, Fecha fecha);
+bool fechaMenor(Fecha a, Fecha b);
+void crearMatrizDinamica(double**& matriz, Tienda* tiendas, int numTiendas, int& numDias, Fecha*& fechas);
+void historialVentas(double** matriz, Tienda* tiendas, int numTiendas, int numDias, Fecha* fechas);
+bool guardarReportes(double** matriz, Tienda* tiendas, int numTiendas, int numDias, Fecha* fechas);
 int agregarFecha(double**& matriz, int numTiendas, int& numDias, Fecha*& fechas, Fecha fecha);
 void pausarYLimpiar();
 void registrarVentaProducto(Producto* productos, int numProductos, Tienda* tiendas, int numTiendas, double**& matriz, int& numDias, Fecha*& fechas);
@@ -117,8 +123,9 @@ int main() {
         cout << "10. Cargar datos\n";
         cout << "11. Vender producto y descontar stock\n";
         cout << "12. Exportar ventas para Excel\n";
+        cout << "13. Crear matriz de ventas (tiendas x dias)\n";
         cout << "0. Salir\n";
-        if (leerEntero("Seleccione una opcion: ", opcion, 0, 12) == false) break;
+        if (leerEntero("Seleccione una opcion: ", opcion, 0, 13) == false) break;
         switch (opcion) {
         case 1: {
             int tiendasAntes = numTiendas;
@@ -136,7 +143,7 @@ int main() {
             break;
         case 4: {
             if (numTiendas == 0) {
-                cout << "Error:: Primero debe registrar al menos una tienda.\n";
+                cout << "Primero debe registrar al menos una tienda.\n";
                 break;
             }
             registrarVentas(matrizVentas, tiendas, numTiendas, numDias, fechas);
@@ -165,6 +172,9 @@ int main() {
             break;
         case 12:
             exportarVentas(tiendas, numTiendas, matrizVentas, numDias, fechas);
+            break;
+        case 13:
+            crearMatrizDinamica(matrizVentas, tiendas, numTiendas, numDias, fechas);
             break;
         case 0:
             cout << "Saliendo del sistema...\n";
@@ -234,8 +244,9 @@ void menuReportes(Tienda* tiendas, int numTiendas, double** matrizVentas, int nu
         cout << "2. Venta maxima y minima\n";
         cout << "3. Total general y participacion\n";
         cout << "4. Mayor y menor venta y ranking\n";
-        cout << "5. Ventas por dia y dia de mayores ingresos\n0. Volver\n";
-        if (leerEntero("Seleccione una opcion: ", opcion, 0, 5) == false) return;
+        cout << "5. Ventas por dia y dia de mayores ingresos\n";
+        cout << "6. Historial de totales diarios\n0. Volver\n";
+        if (leerEntero("Seleccione una opcion: ", opcion, 0, 6) == false) return;
         if (opcion != 0 && (matrizVentas == nullptr || numDias == 0)) {
             cout << "[Aviso] Primero debe registrar ventas.\n";
         }
@@ -253,6 +264,9 @@ void menuReportes(Tienda* tiendas, int numTiendas, double** matrizVentas, int nu
                 break;
             case 4:
                 reportesSistema(matrizVentas, tiendas, numTiendas, numDias);
+                break;
+            case 6:
+                historialVentas(matrizVentas, tiendas, numTiendas, numDias, fechas);
                 break;
             case 5:
                 ventasPorDia(matrizVentas, numTiendas, numDias, fechas);
@@ -314,7 +328,7 @@ bool textoValido(string texto) {
     bool tieneContenido = false;
     int cantidad = texto.length();
     for (int i = 0; i < cantidad; i++) {
-        if (texto[i] == ';' || texto[i] == '\n') {
+        if (texto[i] == ';' || texto[i] == '|' || texto[i] == '\n') {
             return false;
         }
         if (texto[i] != ' ' && texto[i] != '\t' && texto[i] != '\r') {
@@ -545,39 +559,46 @@ void registrarVentas(double**& matriz, Tienda* tiendas, int numTiendas, int& num
 }
 
 void mostrarMatrizVentas(double** matriz, Tienda* tiendas, int numTiendas, int numDias, Fecha* fechas) {
-    if (numDias == 0 || matriz == nullptr) { cout << "No hay ventas registradas.\n"; return; }
+    if (numDias == 0 || matriz == nullptr) { cout << "No hay fechas registradas en la matriz.\n"; return; }
     int anchoTienda = 20;
     for (int i = 0; i < numTiendas; i++) {
         string etiqueta = tiendas[i].codigo + " - " + tiendas[i].nombre;
         int largo = etiqueta.length();
         if (largo + 2 > anchoTienda) anchoTienda = largo + 2;
     }
+    int fechasPorBloque = (118 - anchoTienda) / 19;
+    if (fechasPorBloque < 1) fechasPorBloque = 1;
     cout << "\n--- VENTAS POR TIENDA Y FECHA ---\n";
     cout << "Las casillas sin venta se consideran cero.\n";
-    cout << "Tienda";
-    for (int espacio = 6; espacio < anchoTienda; espacio++) cout << " ";
-    for (int j = 0; j < numDias; j++) {
-        cout << " |    ";
-        if (fechas[j].dia < 10) cout << "0";
-        cout << fechas[j].dia << "/";
-        if (fechas[j].mes < 10) cout << "0";
-        cout << fechas[j].mes << "/" << fechas[j].anio << "   ";
-    }
-    cout << "\n";
-    for (int espacio = 0; espacio < anchoTienda; espacio++) cout << "-";
-    for (int j = 0; j < numDias; j++) cout << "-+-----------------";
-    cout << "\n";
-    for (int i = 0; i < numTiendas; i++) {
-        string etiqueta = tiendas[i].codigo + " - " + tiendas[i].nombre;
-        cout << etiqueta;
-        int largo = etiqueta.length();
-        for (int espacio = largo; espacio < anchoTienda; espacio++) cout << " ";
-        for (int j = 0; j < numDias; j++) {
-            cout << " | ";
-            cout.width(16);
-            cout << matriz[i][j];
+    for (int inicio = 0; inicio < numDias; inicio += fechasPorBloque) {
+        int fin = inicio + fechasPorBloque;
+        if (fin > numDias) fin = numDias;
+        cout << "\nFechas " << inicio + 1 << " a " << fin << " de " << numDias << ":\n";
+        cout << "Tienda";
+        for (int espacio = 6; espacio < anchoTienda; espacio++) cout << " ";
+        for (int j = inicio; j < fin; j++) {
+            cout << " |    ";
+            if (fechas[j].dia < 10) cout << "0";
+            cout << fechas[j].dia << "/";
+            if (fechas[j].mes < 10) cout << "0";
+            cout << fechas[j].mes << "/" << fechas[j].anio << "   ";
         }
         cout << "\n";
+        for (int espacio = 0; espacio < anchoTienda; espacio++) cout << "-";
+        for (int j = inicio; j < fin; j++) cout << "-+-----------------";
+        cout << "\n";
+        for (int i = 0; i < numTiendas; i++) {
+            string etiqueta = tiendas[i].codigo + " - " + tiendas[i].nombre;
+            cout << etiqueta;
+            int largo = etiqueta.length();
+            for (int espacio = largo; espacio < anchoTienda; espacio++) cout << " ";
+            for (int j = inicio; j < fin; j++) {
+                cout << " | ";
+                cout.width(16);
+                cout << matriz[i][j];
+            }
+            cout << "\n";
+        }
     }
 }
 
@@ -704,14 +725,20 @@ void calcularPromedios(double** matriz, Tienda* tiendas, int numTiendas, int num
 }
 
 void ventaMaximaMinima(double** matriz, Tienda* tiendas, int numTiendas, int numDias, Fecha* fechas) {
-    double mayor = matriz[0][0], menor = matriz[0][0];
+    if (matriz == nullptr || numTiendas == 0 || numDias == 0) { cout << "No hay ventas.\n"; return; }
+    double mayor = 0, menor = 0;
+    bool hayVentas = false;
     int tm = 0, dm = 0, tn = 0, dn = 0;
     for (int i = 0; i < numTiendas; i++) {
         for (int j = 0; j < numDias; j++) {
-            if (matriz[i][j] > mayor) { mayor = matriz[i][j]; tm = i; dm = j; }
-            if (matriz[i][j] < menor) { menor = matriz[i][j]; tn = i; dn = j; }
+            if (matriz[i][j] <= 0) continue;
+            if (hayVentas == false || matriz[i][j] > mayor) { mayor = matriz[i][j]; tm = i; dm = j; }
+            if (hayVentas == false || matriz[i][j] < menor) { menor = matriz[i][j]; tn = i; dn = j; }
+            hayVentas = true;
         }
     }
+    if (hayVentas == false) { cout << "No hay ventas mayores a cero.\n"; return; }
+    cout << "Se consideran solo montos mayores a cero.\n";
     cout << "Venta maxima: S/ " << mayor << " | Tienda: " << tiendas[tm].nombre << " | Fecha: "; mostrarFecha(fechas[dm]);
     cout << "\nVenta minima: S/ " << menor << " | Tienda: " << tiendas[tn].nombre << " | Fecha: "; mostrarFecha(fechas[dn]); cout << "\n";
 }
@@ -826,26 +853,23 @@ void guardarDatos(Tienda* tiendas, int numTiendas, double** matriz, int numDias,
     fe.setf(ios::fixed);
     fe.precision(2);
     for (int i = 0; i < numTiendas; i++) {
-        ft << tiendas[i].codigo << ";" << tiendas[i].nombre << ";"
-            << tiendas[i].direccion << ";" << tiendas[i].distrito << ";"
-            << tiendas[i].encargado << ";" << tiendas[i].estado << "\n";
-    }
-    fv << "MULTITIENDA_FECHAS_V1\n";
-    fv << numTiendas << " " << numDias << "\n";
-    for (int j = 0; j < numDias; j++) {
-        fv << fechas[j].dia << " " << fechas[j].mes << " " << fechas[j].anio << "\n";
+        ft << tiendas[i].codigo << "|" << tiendas[i].nombre << "|"
+            << tiendas[i].direccion << "|" << tiendas[i].distrito << "|"
+            << tiendas[i].encargado << "|" << tiendas[i].estado << "\n";
     }
     for (int i = 0; i < numTiendas; i++) {
-        for (int j = 0; j < numDias; j++) fv << matriz[i][j] << " ";
-        fv << "\n";
+        for (int j = 0; j < numDias; j++) {
+            fv << tiendas[i].codigo << "|" << fechas[j].dia << "/" << fechas[j].mes << "/";
+            fv << fechas[j].anio << "|" << matriz[i][j] << "\n";
+        }
     }
     for (int i = 0; i < numProductos; i++) {
-        fp << productos[i].codigo << ";" << productos[i].nombre << ";"
-            << productos[i].precio << ";" << productos[i].stock << "\n";
+        fp << productos[i].codigo << "|" << productos[i].nombre << "|"
+            << productos[i].precio << "|" << productos[i].stock << "\n";
     }
     for (int i = 0; i < numEmpleados; i++) {
-        fe << empleados[i].codigo << ";" << empleados[i].nombre << ";"
-            << empleados[i].puesto << ";" << empleados[i].sueldo << ";"
+        fe << empleados[i].codigo << "|" << empleados[i].nombre << "|"
+            << empleados[i].puesto << "|" << empleados[i].sueldo << "|"
             << empleados[i].tiendaCodigo << "\n";
     }
     ft.close(); fv.close(); fp.close(); fe.close();
@@ -854,6 +878,7 @@ void guardarDatos(Tienda* tiendas, int numTiendas, double** matriz, int numDias,
         return;
     }
     cout << "[Exito] Tiendas, ventas, productos y empleados guardados.\n";
+    if (guardarReportes(matriz, tiendas, numTiendas, numDias, fechas)) cout << "Reportes actualizados en reportes.txt.\n";
     exportarVentas(tiendas, numTiendas, matriz, numDias, fechas);
 }
 
@@ -879,13 +904,13 @@ int contarRegistros(ifstream& archivo, int maximo) {
 }
 
 
-bool cargarTienda(ifstream& archivo, Tienda& tienda) {
+bool cargarTienda(ifstream& archivo, Tienda& tienda, char separadorCampos) {
     int estado = 0;
-    getline(archivo, tienda.codigo, ';');
-    getline(archivo, tienda.nombre, ';');
-    getline(archivo, tienda.direccion, ';');
-    getline(archivo, tienda.distrito, ';');
-    getline(archivo, tienda.encargado, ';');
+    getline(archivo, tienda.codigo, separadorCampos);
+    getline(archivo, tienda.nombre, separadorCampos);
+    getline(archivo, tienda.direccion, separadorCampos);
+    getline(archivo, tienda.distrito, separadorCampos);
+    getline(archivo, tienda.encargado, separadorCampos);
     archivo >> estado;
     if (archivo.fail()) {
         return false;
@@ -920,17 +945,17 @@ bool cargarTienda(ifstream& archivo, Tienda& tienda) {
     return true;
 }
 
-bool cargarProducto(ifstream& archivo, Producto& producto) {
+bool cargarProducto(ifstream& archivo, Producto& producto, char separadorCampos) {
     char separador = ' ';
-    getline(archivo, producto.codigo, ';');
-    getline(archivo, producto.nombre, ';');
+    getline(archivo, producto.codigo, separadorCampos);
+    getline(archivo, producto.nombre, separadorCampos);
     archivo >> producto.precio;
     archivo >> separador;
     archivo >> producto.stock;
     if (archivo.fail()) {
         return false;
     }
-    if (separador != ';') {
+    if (separador != separadorCampos) {
         return false;
     }
     if (terminarLinea(archivo) == false) {
@@ -951,18 +976,18 @@ bool cargarProducto(ifstream& archivo, Producto& producto) {
     return true;
 }
 
-bool cargarEmpleado(ifstream& archivo, Empleado& empleado) {
+bool cargarEmpleado(ifstream& archivo, Empleado& empleado, char separadorCampos) {
     char separador = ' ';
-    getline(archivo, empleado.codigo, ';');
-    getline(archivo, empleado.nombre, ';');
-    getline(archivo, empleado.puesto, ';');
+    getline(archivo, empleado.codigo, separadorCampos);
+    getline(archivo, empleado.nombre, separadorCampos);
+    getline(archivo, empleado.puesto, separadorCampos);
     archivo >> empleado.sueldo;
     archivo >> separador;
     getline(archivo, empleado.tiendaCodigo);
     if (archivo.fail()) {
         return false;
     }
-    if (separador != ';') {
+    if (separador != separadorCampos) {
         return false;
     }
     if (textoValido(empleado.codigo) == false) {
@@ -990,7 +1015,7 @@ bool cargarEmpleado(ifstream& archivo, Empleado& empleado) {
     }
     return true;
 }
-void cargarDatos(Tienda*& tiendas, int& numTiendas, double**& matriz, int& numDias, Producto*& productos, int& numProductos, Empleado*& empleados, int& numEmpleados, Fecha*& fechas) {
+void cargarDatosAnterior(Tienda*& tiendas, int& numTiendas, double**& matriz, int& numDias, Producto*& productos, int& numProductos, Empleado*& empleados, int& numEmpleados, Fecha*& fechas) {
     ifstream archivoTiendas("tiendas.txt");
     ifstream archivoVentas("ventas.txt");
     ifstream archivoProductos("productos.txt");
@@ -1086,7 +1111,7 @@ void cargarDatos(Tienda*& tiendas, int& numTiendas, double**& matriz, int& numDi
     }
 
     for (int i = 0; i < nuevasTiendas && valido; i++) {
-        valido = cargarTienda(archivoTiendas, tiendasCargadas[i]);
+        valido = cargarTienda(archivoTiendas, tiendasCargadas[i], ';');
         if (valido && existeTienda(tiendasCargadas, i, tiendasCargadas[i].codigo)) {
             valido = false;
         }
@@ -1111,13 +1136,13 @@ void cargarDatos(Tienda*& tiendas, int& numTiendas, double**& matriz, int& numDi
     }
 
     for (int i = 0; i < nuevosProductos && valido; i++) {
-        valido = cargarProducto(archivoProductos, productosCargados[i]);
+        valido = cargarProducto(archivoProductos, productosCargados[i], ';');
         if (valido && existeProducto(productosCargados, i, productosCargados[i].codigo)) {
             valido = false;
         }
     }
     for (int i = 0; i < nuevosEmpleados && valido; i++) {
-        valido = cargarEmpleado(archivoEmpleados, empleadosCargados[i]);
+        valido = cargarEmpleado(archivoEmpleados, empleadosCargados[i], ';');
         if (valido && existeTienda(tiendasCargadas, nuevasTiendas, empleadosCargados[i].tiendaCodigo) == false) {
             valido = false;
         }
@@ -1139,6 +1164,21 @@ void cargarDatos(Tienda*& tiendas, int& numTiendas, double**& matriz, int& numDi
         delete[] empleadosCargados;
         cout << "[Error] Archivo incompleto, duplicado o con datos invalidos. No se modificaron los datos actuales.\n";
         return;
+    }
+
+    for (int j = 1; j < nuevosDias; j++) {
+        int k = j;
+        while (k > 0 && fechaMenor(fechasCargadas[k], fechasCargadas[k - 1])) {
+            Fecha auxiliar = fechasCargadas[k];
+            fechasCargadas[k] = fechasCargadas[k - 1];
+            fechasCargadas[k - 1] = auxiliar;
+            for (int i = 0; i < nuevasTiendas; i++) {
+                double monto = ventasCargadas[i][k];
+                ventasCargadas[i][k] = ventasCargadas[i][k - 1];
+                ventasCargadas[i][k - 1] = monto;
+            }
+            k--;
+        }
     }
 
     if (matriz != nullptr) {
@@ -1248,17 +1288,25 @@ int buscarFecha(Fecha fechas[], int cantidad, Fecha fecha) {
 
 
 int agregarFecha(double**& matriz, int numTiendas, int& numDias, Fecha*& fechas, Fecha fecha) {
+    if (fechaValida(fecha) == false || numTiendas == 0) return -1;
     int posicion = buscarFecha(fechas, numDias, fecha);
     if (posicion != -1) return posicion;
     if (numDias >= 366) { cout << "Limite de 366 fechas por archivo.\n"; return -1; }
+    posicion = 0;
+    while (posicion < numDias && fechaMenor(fechas[posicion], fecha)) posicion++;
     Fecha* nuevas = new Fecha[numDias + 1];
-    for (int i = 0; i < numDias; i++) nuevas[i] = fechas[i];
-    nuevas[numDias] = fecha;
+    for (int i = 0; i < posicion; i++) nuevas[i] = fechas[i];
+    nuevas[posicion] = fecha;
+    for (int i = posicion; i < numDias; i++) nuevas[i + 1] = fechas[i];
     crearMatrizVentas(matriz, numTiendas, numDias, numTiendas, numDias + 1);
+    for (int i = 0; i < numTiendas; i++) {
+        for (int j = numDias; j > posicion; j--) matriz[i][j] = matriz[i][j - 1];
+        matriz[i][posicion] = 0.0;
+    }
     delete[] fechas;
     fechas = nuevas;
     numDias++;
-    return numDias - 1;
+    return posicion;
 }
 
 
@@ -1300,7 +1348,7 @@ void registrarVentaProducto(Producto* productos, int numProductos, Tienda* tiend
     if (columna != -1) anterior = matriz[tienda][columna];
     if (monto > 1000000000000.0 - anterior) { cout << "Importe diario fuera de rango.\n"; return; }
     cout << "Se sumaran S/ " << monto << " al total diario y se descontaran " << cantidad << " unidades.\n";
-    cout << "No ingrese esta venta otra vez como total adicional.\n";
+    cout << "La opcion 4 reemplaza el total diario; si la usa, incluya estas ventas en el total correcto.\n";
     int confirmar;
     if (leerEntero("Confirmar venta? (1: Si / 0: No): ", confirmar, 0, 1) == false || confirmar == 0) return;
     columna = agregarFecha(matriz, numTiendas, numDias, fechas, fecha);
@@ -1315,19 +1363,19 @@ bool exportarVentas(Tienda* tiendas, int numTiendas, double** matriz, int numDia
     ofstream archivo("ventas_excel.csv");
     if (archivo.is_open() == false) { cout << "No se pudo escribir ventas_excel.csv.\n"; return false; }
     archivo.setf(ios::fixed); archivo.precision(2);
-    archivo << "Codigo;Tienda;Fecha;Monto\n";
+    archivo << "sep=|\nCodigo|Tienda|Fecha|Monto\n";
     for (int i = 0; i < numTiendas; i++) {
         for (int j = 0; j < numDias; j++) {
             escribirCampoCSV(archivo, tiendas[i].codigo);
-            archivo << ";";
+            archivo << "|";
             escribirCampoCSV(archivo, tiendas[i].nombre);
-            archivo << ";";
-            archivo << fechas[j].dia << "/" << fechas[j].mes << "/" << fechas[j].anio << ";" << matriz[i][j] << "\n";
+            archivo << "|";
+            archivo << fechas[j].dia << "/" << fechas[j].mes << "/" << fechas[j].anio << "|" << matriz[i][j] << "\n";
         }
     }
     archivo.close();
     if (archivo.fail()) { cout << "Exportacion incompleta.\n"; return false; }
-    cout << "Exportado: ventas_excel.csv (separador ; y decimal punto).\n";
+    cout << "Exportado: ventas_excel.csv (separador | y decimal punto).\n";
     return true;
 }
 
@@ -1341,4 +1389,394 @@ void escribirCampoCSV(ofstream& archivo, string texto) {
         archivo << texto[i];
     }
     archivo << '\"';
+}
+
+
+
+bool fechaMenor(Fecha a, Fecha b) {
+    if (a.anio != b.anio) return a.anio < b.anio;
+    if (a.mes != b.mes) return a.mes < b.mes;
+    return a.dia < b.dia;
+}
+
+void crearMatrizDinamica(double**& matriz, Tienda* tiendas, int numTiendas, int& numDias, Fecha*& fechas) {
+    if (numTiendas == 0) { cout << "Primero registre una tienda.\n"; return; }
+    bool hayActiva = false;
+    for (int i = 0; i < numTiendas; i++) if (tiendas[i].estado) hayActiva = true;
+    if (hayActiva == false) { cout << "No hay tiendas activas.\n"; return; }
+    cout << "\n--- CREAR O AMPLIAR MATRIZ DE VENTAS ---\n";
+    cout << "Tiendas (filas): " << numTiendas << " | Fechas actuales: " << numDias << "\n";
+    cout << "Se agregan fechas de un periodo consecutivo. Los dias que ya existen se conservan.\n";
+    int cantidad;
+    if (leerEntero("Dias del periodo (0 para cancelar): ", cantidad, 0, 366) == false || cantidad == 0) return;
+    Fecha fecha;
+    cout << "Fecha inicial del periodo:\n";
+    if (leerFecha(fecha) == false) return;
+    Fecha* nuevas = new Fecha[cantidad];
+    int cantidadNuevas = 0;
+    bool valido = true;
+    for (int k = 0; k < cantidad && valido; k++) {
+        if (fechaValida(fecha) == false) valido = false;
+        else {
+            if (buscarFecha(fechas, numDias, fecha) == -1) nuevas[cantidadNuevas++] = fecha;
+            avanzarFecha(fecha);
+        }
+    }
+    if (valido == false || numDias + cantidadNuevas > 366) {
+        cout << "El periodo supera el anio 2100 o el limite de 366 fechas. No se cambio la matriz.\n";
+        delete[] nuevas;
+        return;
+    }
+    if (cantidadNuevas == 0) {
+        cout << "Todas esas fechas ya existen. Use la opcion 4 para corregir montos.\n";
+        delete[] nuevas;
+        return;
+    }
+    double** montos = new double*[numTiendas];
+    for (int i = 0; i < numTiendas; i++) {
+        montos[i] = new double[cantidadNuevas];
+        for (int k = 0; k < cantidadNuevas; k++) montos[i][k] = 0.0;
+    }
+    cout << "Ingrese el total diario por tienda (0 si no vendio).\n";
+    for (int k = 0; k < cantidadNuevas && valido; k++) {
+        cout << "\nFecha: "; mostrarFecha(nuevas[k]); cout << "\n";
+        for (int i = 0; i < numTiendas && valido; i++) {
+            if (tiendas[i].estado) {
+                valido = leerMonto(tiendas[i].codigo + " - " + tiendas[i].nombre + " (S/): ", montos[i][k]);
+            }
+        }
+    }
+    if (valido) {
+        for (int k = 0; k < cantidadNuevas; k++) {
+            int columna = agregarFecha(matriz, numTiendas, numDias, fechas, nuevas[k]);
+            for (int i = 0; i < numTiendas; i++) matriz[i][columna] = montos[i][k];
+        }
+        cout << "Matriz actualizada: " << numTiendas << " tiendas x " << numDias << " dias.\n";
+        cout << "Se agregaron " << cantidadNuevas << " fechas. Los montos anteriores se conservaron.\n";
+    }
+    else cout << "Registro interrumpido. No se cambio la matriz.\n";
+    for (int i = 0; i < numTiendas; i++) delete[] montos[i];
+    delete[] montos;
+    delete[] nuevas;
+}
+
+void historialVentas(double** matriz, Tienda* tiendas, int numTiendas, int numDias, Fecha* fechas) {
+    cout << "\n--- HISTORIAL DE TOTALES DIARIOS ---\n";
+    cout << "Muestra los totales actuales; las correcciones reemplazan el monto anterior.\n";
+    int registros = 0;
+    for (int j = 0; j < numDias; j++) {
+        for (int i = 0; i < numTiendas; i++) {
+            if (matriz[i][j] > 0) {
+                cout << "Tienda: " << tiendas[i].codigo << " - " << tiendas[i].nombre << " | Fecha: ";
+                mostrarFecha(fechas[j]);
+                cout << " | Monto: S/ " << matriz[i][j] << "\n";
+                registros++;
+            }
+        }
+    }
+    if (registros == 0) cout << "No hay ventas mayores a cero.\n";
+    else cout << "Total de registros: " << registros << "\n";
+}
+
+
+bool guardarReportes(double** matriz, Tienda* tiendas, int numTiendas, int numDias, Fecha* fechas) {
+    ofstream archivo("reportes.txt");
+    if (archivo.is_open() == false) { cout << "No se pudo escribir reportes.txt.\n"; return false; }
+    archivo.setf(ios::fixed);
+    archivo.precision(2);
+    archivo << "REPORTES - SPEEDYBITE DELIVERY\n";
+    if (matriz == nullptr || numTiendas == 0 || numDias == 0) {
+        archivo << "No hay fechas registradas en la matriz.\n";
+    }
+    else {
+        double* totales = new double[numTiendas];
+        int* indices = new int[numTiendas];
+        double general = 0;
+        int meses = 0;
+        for (int j = 0; j < numDias; j++) {
+            bool repetido = false;
+            for (int k = 0; k < j; k++) {
+                if (fechas[k].mes == fechas[j].mes && fechas[k].anio == fechas[j].anio) repetido = true;
+            }
+            if (repetido == false) meses++;
+        }
+        archivo << "\nVENTAS Y PROMEDIOS POR TIENDA\n";
+        archivo << "Los promedios incluyen todas las fechas registradas y los meses parciales.\n";
+        for (int i = 0; i < numTiendas; i++) {
+            indices[i] = i;
+            totales[i] = 0;
+            for (int j = 0; j < numDias; j++) totales[i] += matriz[i][j];
+            general += totales[i];
+            archivo << tiendas[i].codigo << " - " << tiendas[i].nombre << " | Total: S/ " << totales[i];
+            archivo << " | Promedio diario: S/ " << totales[i] / numDias;
+            archivo << " | Promedio mensual: S/ " << totales[i] / meses << "\n";
+        }
+        archivo << "\nTotal general: S/ " << general << "\n";
+        archivo << "Promedio diario general: S/ " << general / numDias << "\n";
+        archivo << "Promedio mensual general: S/ " << general / meses << "\n";
+        archivo << "\nTOTALES POR MES\n";
+        for (int j = 0; j < numDias; j++) {
+            bool repetido = false;
+            for (int k = 0; k < j; k++) {
+                if (fechas[k].mes == fechas[j].mes && fechas[k].anio == fechas[j].anio) repetido = true;
+            }
+            if (repetido == false) {
+                double totalMes = 0;
+                for (int k = 0; k < numDias; k++) {
+                    if (fechas[k].mes == fechas[j].mes && fechas[k].anio == fechas[j].anio) {
+                        for (int i = 0; i < numTiendas; i++) totalMes += matriz[i][k];
+                    }
+                }
+                archivo << fechas[j].mes << "/" << fechas[j].anio << ": S/ " << totalMes << "\n";
+            }
+        }
+        archivo << "\nPARTICIPACION\n";
+        for (int i = 0; i < numTiendas; i++) {
+            double porcentaje = 0;
+            if (general > 0) porcentaje = totales[i] * 100.0 / general;
+            archivo << tiendas[i].nombre << ": " << porcentaje << "%\n";
+        }
+        for (int i = 0; i < numTiendas - 1; i++) {
+            for (int j = 0; j < numTiendas - i - 1; j++) {
+                if (totales[indices[j]] < totales[indices[j + 1]]) {
+                    int auxiliar = indices[j];
+                    indices[j] = indices[j + 1];
+                    indices[j + 1] = auxiliar;
+                }
+            }
+        }
+        archivo << "\nRANKING POR VENTAS\n";
+        for (int i = 0; i < numTiendas; i++) archivo << i + 1 << ". " << tiendas[indices[i]].nombre << " | S/ " << totales[indices[i]] << "\n";
+        int tiendaMayor = 0, tiendaMenor = 0;
+        for (int i = 1; i < numTiendas; i++) {
+            if (totales[i] > totales[tiendaMayor]) tiendaMayor = i;
+            if (totales[i] < totales[tiendaMenor]) tiendaMenor = i;
+        }
+        archivo << "Tienda con mayor venta: " << tiendas[tiendaMayor].nombre << " | S/ " << totales[tiendaMayor] << "\n";
+        archivo << "Tienda con menor venta: " << tiendas[tiendaMenor].nombre << " | S/ " << totales[tiendaMenor] << "\n";
+        double mayor = 0, menor = 0;
+        bool hayVentas = false;
+        int tm = 0, dm = 0, tn = 0, dn = 0;
+        for (int i = 0; i < numTiendas; i++) {
+            for (int j = 0; j < numDias; j++) {
+                if (matriz[i][j] <= 0) continue;
+                if (hayVentas == false || matriz[i][j] > mayor) { mayor = matriz[i][j]; tm = i; dm = j; }
+                if (hayVentas == false || matriz[i][j] < menor) { menor = matriz[i][j]; tn = i; dn = j; }
+                hayVentas = true;
+            }
+        }
+        if (hayVentas) {
+            archivo << "\nSolo montos mayores a cero.\n";
+            archivo << "\nVenta maxima: S/ " << mayor << " | Tienda: " << tiendas[tm].nombre << " | Fecha: ";
+            archivo << fechas[dm].dia << "/" << fechas[dm].mes << "/" << fechas[dm].anio << "\n";
+            archivo << "Venta minima: S/ " << menor << " | Tienda: " << tiendas[tn].nombre << " | Fecha: ";
+            archivo << fechas[dn].dia << "/" << fechas[dn].mes << "/" << fechas[dn].anio << "\n";
+        }
+        else archivo << "No hay ventas mayores a cero.\n";
+        archivo << "\nVENTAS POR DIA\n";
+        double mayorDia = 0;
+        for (int j = 0; j < numDias; j++) {
+            double totalDia = 0;
+            for (int i = 0; i < numTiendas; i++) totalDia += matriz[i][j];
+            if (totalDia > mayorDia) mayorDia = totalDia;
+            archivo << fechas[j].dia << "/" << fechas[j].mes << "/" << fechas[j].anio << ": S/ " << totalDia << "\n";
+        }
+        archivo << "Fecha(s) con mayores ingresos:\n";
+        for (int j = 0; j < numDias; j++) {
+            double totalDia = 0;
+            for (int i = 0; i < numTiendas; i++) totalDia += matriz[i][j];
+            if (totalDia == mayorDia) archivo << fechas[j].dia << "/" << fechas[j].mes << "/" << fechas[j].anio << " | S/ " << totalDia << "\n";
+        }
+        archivo << "\nDETALLE POR TIENDA Y FECHA (tienda|fecha|monto, incluidos ceros)\n";
+        for (int j = 0; j < numDias; j++) {
+            for (int i = 0; i < numTiendas; i++) {
+                archivo << tiendas[i].codigo << " - " << tiendas[i].nombre << "|";
+                archivo << fechas[j].dia << "/" << fechas[j].mes << "/" << fechas[j].anio << "|" << matriz[i][j] << "\n";
+            }
+        }
+
+        int anchoTienda = 20;
+        for (int i = 0; i < numTiendas; i++) {
+            string etiqueta = tiendas[i].codigo + " - " + tiendas[i].nombre;
+            int largo = etiqueta.length();
+            if (largo + 2 > anchoTienda) anchoTienda = largo + 2;
+        }
+        int fechasPorBloque = (118 - anchoTienda) / 19;
+        if (fechasPorBloque < 1) fechasPorBloque = 1;
+        archivo << "\n--- VENTAS POR TIENDA Y FECHA ---\n";
+        archivo << "Las casillas sin venta se consideran cero.\n";
+        for (int inicio = 0; inicio < numDias; inicio += fechasPorBloque) {
+            int fin = inicio + fechasPorBloque;
+            if (fin > numDias) fin = numDias;
+            archivo << "\nFechas " << inicio + 1 << " a " << fin << " de " << numDias << ":\n";
+            archivo << "Tienda";
+            for (int espacio = 6; espacio < anchoTienda; espacio++) archivo << " ";
+            for (int j = inicio; j < fin; j++) {
+                archivo << " |    ";
+                if (fechas[j].dia < 10) archivo << "0";
+                archivo << fechas[j].dia << "/";
+                if (fechas[j].mes < 10) archivo << "0";
+                archivo << fechas[j].mes << "/" << fechas[j].anio << "   ";
+            }
+            archivo << "\n";
+            for (int espacio = 0; espacio < anchoTienda; espacio++) archivo << "-";
+            for (int j = inicio; j < fin; j++) archivo << "-+-----------------";
+            archivo << "\n";
+            for (int i = 0; i < numTiendas; i++) {
+                string etiqueta = tiendas[i].codigo + " - " + tiendas[i].nombre;
+                archivo << etiqueta;
+                int largo = etiqueta.length();
+                for (int espacio = largo; espacio < anchoTienda; espacio++) archivo << " ";
+                for (int j = inicio; j < fin; j++) {
+                    archivo << " | ";
+                    archivo.width(16);
+                    archivo << matriz[i][j];
+                }
+                archivo << "\n";
+            }
+        }
+        delete[] totales;
+        delete[] indices;
+    }
+    archivo.close();
+    if (archivo.fail()) { cout << "Escritura incompleta de reportes.txt.\n"; return false; }
+    return true;
+}
+
+
+bool cargarVenta(ifstream& archivo, string& codigo, Fecha& fecha, double& monto) {
+    char sep1 = ' ', sep2 = ' ', sep3 = ' ';
+    getline(archivo, codigo, '|');
+    archivo >> fecha.dia >> sep1 >> fecha.mes >> sep2 >> fecha.anio >> sep3 >> monto;
+    if (archivo.fail() || sep1 != '/' || sep2 != '/' || sep3 != '|') return false;
+    if (terminarLinea(archivo) == false || textoValido(codigo) == false || fechaValida(fecha) == false) return false;
+    return monto >= 0 && monto <= 1000000000000.0;
+}
+
+void cargarDatos(Tienda*& tiendas, int& numTiendas, double**& matriz, int& numDias, Producto*& productos, int& numProductos, Empleado*& empleados, int& numEmpleados, Fecha*& fechas) {
+    ifstream archivoTiendas("tiendas.txt");
+    ifstream archivoVentas("ventas.txt");
+    ifstream archivoProductos("productos.txt");
+    ifstream archivoEmpleados("empleados.txt");
+    if (!archivoTiendas || !archivoVentas || !archivoProductos || !archivoEmpleados) {
+        cout << "[Error] Se necesitan tiendas.txt, ventas.txt, productos.txt y empleados.txt.\n";
+        cout << "No se modificaron los datos actuales.\n";
+        return;
+    }
+    string primera;
+    getline(archivoVentas, primera);
+    bool formatoAnterior = false;
+    if (primera == "MULTITIENDA_FECHAS_V1" || primera == "MULTITIENDA_FECHAS_V1\r") formatoAnterior = true;
+    else if (primera.length() > 0) {
+        formatoAnterior = true;
+        int largo = primera.length();
+        for (int i = 0; i < largo; i++) if (primera[i] == '|') formatoAnterior = false;
+    }
+    archivoVentas.clear();
+    archivoVentas.seekg(0);
+    if (formatoAnterior) {
+        archivoTiendas.close(); archivoVentas.close(); archivoProductos.close(); archivoEmpleados.close();
+        cargarDatosAnterior(tiendas, numTiendas, matriz, numDias, productos, numProductos, empleados, numEmpleados, fechas);
+        return;
+    }
+    int nuevasTiendas = contarRegistros(archivoTiendas, 1000);
+    int nuevasVentas = contarRegistros(archivoVentas, 366000);
+    int nuevosProductos = contarRegistros(archivoProductos, 100000);
+    int nuevosEmpleados = contarRegistros(archivoEmpleados, 100000);
+    if (nuevasTiendas < 0 || nuevasVentas < 0 || nuevosProductos < 0 || nuevosEmpleados < 0) {
+        cout << "[Error] Lineas vacias, lectura fallida o demasiados registros. No se modificaron los datos actuales.\n";
+        return;
+    }
+    Tienda* tiendasCargadas = new Tienda[nuevasTiendas];
+    Producto* productosCargados = new Producto[nuevosProductos];
+    Empleado* empleadosCargados = new Empleado[nuevosEmpleados];
+    string* codigosVenta = new string[nuevasVentas];
+    Fecha* fechasVenta = new Fecha[nuevasVentas];
+    double* montosVenta = new double[nuevasVentas];
+    Fecha* fechasCargadas = new Fecha[366];
+    double** ventasCargadas = nullptr;
+    int nuevosDias = 0;
+    bool valido = true;
+    for (int i = 0; i < nuevasTiendas && valido; i++) {
+        valido = cargarTienda(archivoTiendas, tiendasCargadas[i], '|');
+        if (valido && existeTienda(tiendasCargadas, i, tiendasCargadas[i].codigo)) valido = false;
+    }
+    for (int i = 0; i < nuevasVentas && valido; i++) {
+        valido = cargarVenta(archivoVentas, codigosVenta[i], fechasVenta[i], montosVenta[i]);
+        if (valido && buscarFecha(fechasCargadas, nuevosDias, fechasVenta[i]) == -1) {
+            if (nuevosDias >= 366) valido = false;
+            else fechasCargadas[nuevosDias++] = fechasVenta[i];
+        }
+    }
+    for (int i = 0; i < nuevosProductos && valido; i++) {
+        valido = cargarProducto(archivoProductos, productosCargados[i], '|');
+        if (valido && existeProducto(productosCargados, i, productosCargados[i].codigo)) valido = false;
+    }
+    for (int i = 0; i < nuevosEmpleados && valido; i++) {
+        valido = cargarEmpleado(archivoEmpleados, empleadosCargados[i], '|');
+        if (valido && existeTienda(tiendasCargadas, nuevasTiendas, empleadosCargados[i].tiendaCodigo) == false) valido = false;
+        for (int j = 0; j < i && valido; j++) {
+            if (empleadosCargados[j].codigo == empleadosCargados[i].codigo) valido = false;
+        }
+    }
+    if (valido) {
+        for (int i = 1; i < nuevosDias; i++) {
+            Fecha actual = fechasCargadas[i];
+            int j = i - 1;
+            while (j >= 0 && fechaMenor(actual, fechasCargadas[j])) {
+                fechasCargadas[j + 1] = fechasCargadas[j];
+                j--;
+            }
+            fechasCargadas[j + 1] = actual;
+        }
+        ventasCargadas = new double*[nuevasTiendas];
+        for (int i = 0; i < nuevasTiendas; i++) {
+            ventasCargadas[i] = new double[nuevosDias];
+            for (int j = 0; j < nuevosDias; j++) ventasCargadas[i][j] = -1.0;
+        }
+        for (int k = 0; k < nuevasVentas && valido; k++) {
+            int fila = -1;
+            for (int i = 0; i < nuevasTiendas; i++) if (tiendasCargadas[i].codigo == codigosVenta[k]) fila = i;
+            int columna = buscarFecha(fechasCargadas, nuevosDias, fechasVenta[k]);
+            if (fila == -1 || columna == -1) valido = false;
+            else if (ventasCargadas[fila][columna] != -1.0) valido = false;
+            else ventasCargadas[fila][columna] = montosVenta[k];
+        }
+        for (int i = 0; i < nuevasTiendas; i++) {
+            for (int j = 0; j < nuevosDias; j++) if (ventasCargadas[i][j] == -1.0) ventasCargadas[i][j] = 0.0;
+        }
+    }
+    delete[] codigosVenta;
+    delete[] fechasVenta;
+    delete[] montosVenta;
+    if (valido == false) {
+        if (ventasCargadas != nullptr) {
+            for (int i = 0; i < nuevasTiendas; i++) delete[] ventasCargadas[i];
+            delete[] ventasCargadas;
+        }
+        delete[] fechasCargadas;
+        delete[] tiendasCargadas;
+        delete[] productosCargados;
+        delete[] empleadosCargados;
+        cout << "[Error] Archivos incompletos, repetidos o con datos invalidos. No se modificaron los datos actuales.\n";
+        return;
+    }
+    if (matriz != nullptr) {
+        for (int i = 0; i < numTiendas; i++) delete[] matriz[i];
+        delete[] matriz;
+    }
+    delete[] tiendas;
+    delete[] productos;
+    delete[] empleados;
+    delete[] fechas;
+    tiendas = tiendasCargadas;
+    productos = productosCargados;
+    empleados = empleadosCargados;
+    matriz = ventasCargadas;
+    fechas = fechasCargadas;
+    numTiendas = nuevasTiendas;
+    numProductos = nuevosProductos;
+    numEmpleados = nuevosEmpleados;
+    numDias = nuevosDias;
+    cout << "[Exito] Datos cargados. Se reemplazo la sesion actual.\n";
 }
