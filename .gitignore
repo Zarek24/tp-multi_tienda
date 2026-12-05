@@ -7,3 +7,11 @@ multitienda
 # IDE / Editor
 .vscode/
 .idea/
+
+# Datos y reportes generados durante el uso del sistema
+/tiendas.txt
+/ventas.txt
+/productos.txt
+/empleados.txt
+/ventas_excel.csv
+/reportes.txt
